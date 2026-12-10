@@ -1,13 +1,59 @@
 --[[
-    BoLaAnh - Auto Click Attack Aura Edition
+   Name : -BoLaAnh-
     Created by: TuanAnhdz
-    Theme: Green Modern + Red Star Notification Icon (Transparent Edition)
 ]]
 
 -- Auto Join Team Pirates
 pcall(function()
     if game.Players.LocalPlayer.Team == nil or tostring(game.Players.LocalPlayer.Team) == "" then
         game:GetService("ReplicatedStorage").Remotes.CommF_:InvokeServer("SetTeam", "Pirates")
+    end
+end)
+
+local Players = game:GetService("Players")
+local LocalPlayer = Players.LocalPlayer
+
+-- Hàm tắt theo dõi Idled
+local function BypassIdled()
+    if getconnections then
+        for _, conn in pairs(getconnections(LocalPlayer.Idled)) do
+            if conn.Disable then
+                conn:Disable()
+            elseif conn.Disconnect then
+                conn:Disconnect()
+            end
+        end
+    end
+end
+
+-- Hàm thực hiện thao tác chống AFK
+local function DoAntiAFK()
+    pcall(function()
+        BypassIdled()
+        
+        -- Nhảy vật lý để làm mới thời gian kết nối
+        if LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid") then
+            local humanoid = LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+            humanoid.Jump = true
+        end
+        
+        -- Xoay nhẹ Camera để gửi gói tin vị trí
+        local camera = workspace.CurrentCamera
+        if camera then
+            camera.CFrame = camera.CFrame * CFrame.Angles(0, math.rad(0.1), 0)
+            task.wait(0.1)
+            camera.CFrame = camera.CFrame * CFrame.Angles(0, math.rad(-0.1), 0)
+        end
+    end)
+end
+
+-- Chạy ngay 1 lần đầu tiên khi mở menu
+DoAntiAFK()
+
+-- Chu kỳ lặp lại mỗi 15 phút (15 phút = 900 giây)
+task.spawn(function()
+    while task.wait(900) do
+        DoAntiAFK()
     end
 end)
 
