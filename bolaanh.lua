@@ -1,6 +1,7 @@
 --[[
-   Name : -BoLaAnh-
+    BoLaAnh - Auto Click Attack Aura Edition
     Created by: TuanAnhdz
+    Theme: Green Modern + Dynamic Island
 ]]
 
 -- Auto Join Team Pirates
@@ -10,64 +11,59 @@ pcall(function()
     end
 end)
 
-local Players = game:GetService("Players")
-local LocalPlayer = Players.LocalPlayer
+-- UI Setup
+local TweenService = game:GetService("TweenService")
+local LOGO = "rbxthumb://type=Asset&id=103887132488776&w=150&h=150"
+local GREEN = Color3.fromRGB(40, 220, 80)
+local WHITE = Color3.fromRGB(240, 240, 240)
+local DARK = Color3.fromRGB(28, 34, 28)
 
--- Hàm tắt theo dõi Idled
-local function BypassIdled()
-    if getconnections then
-        for _, conn in pairs(getconnections(LocalPlayer.Idled)) do
-            if conn.Disable then
-                conn:Disable()
-            elseif conn.Disconnect then
-                conn:Disconnect()
-            end
-        end
-    end
+local Settings = { WalkOnWater = false, NoFog = false, FixLag = false }
+
+local function New(class, props)
+    local obj = Instance.new(class)
+    local parent = props.Parent
+    props.Parent = nil
+    for k, v in pairs(props) do obj[k] = v end
+    obj.Parent = parent
+    return obj
 end
 
--- Hàm thực hiện thao tác chống AFK
-local function DoAntiAFK()
-    pcall(function()
-        BypassIdled()
-        
-        -- Nhảy vật lý để làm mới thời gian kết nối
-        if LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid") then
-            local humanoid = LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
-            humanoid.Jump = true
-        end
-        
-        -- Xoay nhẹ Camera để gửi gói tin vị trí
-        local camera = workspace.CurrentCamera
-        if camera then
-            camera.CFrame = camera.CFrame * CFrame.Angles(0, math.rad(0.1), 0)
-            task.wait(0.1)
-            camera.CFrame = camera.CFrame * CFrame.Angles(0, math.rad(-0.1), 0)
-        end
-    end)
+local function Corner(obj, r)
+    return New("UICorner", { CornerRadius = UDim.new(0, r), Parent = obj })
 end
 
--- Chạy ngay 1 lần đầu tiên khi mở menu
-DoAntiAFK()
+local function Tween(obj, time, props, style)
+    TweenService:Create(obj, TweenInfo.new(time, style or Enum.EasingStyle.Quint, Enum.EasingDirection.Out), props):Play()
+end
 
--- Chu kỳ lặp lại mỗi 15 phút (15 phút = 900 giây)
-task.spawn(function()
-    while task.wait(900) do
-        DoAntiAFK()
+local function Text(props)
+    props.BackgroundTransparency = 1
+    props.Font = props.Font or Enum.Font.SourceSansSemibold
+    props.TextColor3 = props.TextColor3 or WHITE
+    props.TextSize = props.TextSize or 15
+    props.TextXAlignment = Enum.TextXAlignment.Left
+    return New("TextLabel", props)
+end
+
+-- Xóa giao diện cũ khi chạy lại script
+pcall(function()
+    local places = { game:GetService("CoreGui") }
+    if gethui then table.insert(places, gethui()) end
+    for _, place in ipairs(places) do
+        for _, old in ipairs(place:GetChildren()) do
+            if old.Name == "BoLaAnh" then old:Destroy() end
+        end
     end
 end)
 
--- UI Setup
+local TOP = 14 -- số càng nhỏ thì càng cao
 local ScreenGui = Instance.new("ScreenGui")
-local MainFrame = Instance.new("Frame")
-local Title = Instance.new("TextLabel")
-local SubTitle = Instance.new("TextLabel")
-local Container = Instance.new("ScrollingFrame")
-local UIListLayout = Instance.new("UIListLayout")
-local ToggleBtn = Instance.new("TextButton")
-local UICornerBtn = Instance.new("UICorner")
-local UIStrokeBtn = Instance.new("UIStroke")
-
+ScreenGui.IgnoreGuiInset = true
+ScreenGui.DisplayOrder = 999
+ScreenGui.Name = "BoLaAnh"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 if syn and syn.protect_gui then
     syn.protect_gui(ScreenGui)
     ScreenGui.Parent = game.CoreGui
@@ -77,231 +73,216 @@ else
     ScreenGui.Parent = game.CoreGui
 end
 
-ScreenGui.Name = "BoLaAnh"
+-- HIỆU ỨNG 7 MÀU
+local Rainbow = {}
+local menuOpen, lastColor = false, 0
+local RAINBOW_SPEED = 0.35 -- số càng lớn thì màu chạy càng nhanh
 
--- Notification System (ZIndex = 100 để luôn đè lên Menu)
+local function AddRainbow(parent)
+    local gradient = New("UIGradient", { Parent = parent })
+    table.insert(Rainbow, gradient)
+    return gradient
+end
+
+local function RainbowBorder(obj, thickness)
+    local stroke = New("UIStroke", { Parent = obj, Color = Color3.new(1, 1, 1), Thickness = thickness,
+        ApplyStrokeMode = Enum.ApplyStrokeMode.Border })
+    AddRainbow(stroke)
+    return stroke
+end
+
+local rainbowConnection
+rainbowConnection = game:GetService("RunService").RenderStepped:Connect(function()
+    if not ScreenGui.Parent then rainbowConnection:Disconnect() return end
+    if os.clock() - lastColor < 1 / 15 then return end
+    lastColor = os.clock()
+    local t = lastColor * RAINBOW_SPEED
+    local keys = {}
+    for i = 0, 6 do
+        keys[i + 1] = ColorSequenceKeypoint.new(i / 6, Color3.fromHSV((t - i / 7) % 1, 0.85, 1))
+    end
+    local colors = ColorSequence.new(keys)
+    for i = 1, menuOpen and #Rainbow or math.min(1, #Rainbow) do Rainbow[i].Color = colors end
+end)
+
+-- DYNAMIC ISLAND
+local SIZES = { pill = UDim2.fromOffset(190, 36), notif = UDim2.fromOffset(330, 72), menu = UDim2.fromOffset(380, 270) }
+local RADII = { pill = 18, notif = 28, menu = 24 }
+local state, notifId = "pill", 0
+
+local Island = New("Frame", { Parent = ScreenGui, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, TOP),
+    Size = SIZES.pill, BackgroundColor3 = Color3.fromRGB(8, 10, 8), BorderSizePixel = 0, ClipsDescendants = true, Active = true })
+local IslandCorner = Corner(Island, 18)
+local IslandStroke = RainbowBorder(Island, 2.5)
+-- Viền sáng nhấp nháy
+TweenService:Create(IslandStroke, TweenInfo.new(1.2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Transparency = 0.65 }):Play()
+
+local Header = New("TextButton", { Parent = Island, Size = UDim2.new(1, 0, 0, 36), BackgroundTransparency = 1, Text = "" })
+local Logo = New("ImageLabel", { Parent = Header, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 6, 0.5, 0),
+    Size = UDim2.fromOffset(28, 28), BackgroundTransparency = 1, Image = LOGO })
+Corner(Logo, 100)
+local Title = Text({ Parent = Header, Position = UDim2.fromOffset(42, 8), Size = UDim2.new(1, -50, 0, 20),
+    Text = "BoLaAnh", Font = Enum.Font.SourceSansBold, TextSize = 18, TextColor3 = GREEN })
+local SubTitle = Text({ Parent = Header, Visible = false, TextSize = 13, TextWrapped = true,
+    TextYAlignment = Enum.TextYAlignment.Top, TextColor3 = Color3.fromRGB(170, 170, 170) })
+
+local FpsText = Text({ Parent = Header, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 0),
+    Size = UDim2.new(0, 60, 1, 0), Text = "-- FPS", Font = Enum.Font.SourceSansBold, TextColor3 = GREEN })
+FpsText.TextXAlignment = Enum.TextXAlignment.Right
+
+local Body = New("Frame", { Parent = Island, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 50),
+    Size = UDim2.fromOffset(380, 220), BackgroundTransparency = 1, Visible = false })
+
+local function SetState(new, title, desc)
+    local size = SIZES[new]
+    local growing = size.Y.Offset > Island.Size.Y.Offset
+    state = new
+    menuOpen = new == "menu"
+    local pill, menu = new == "pill", new == "menu"
+    local logo = pill and 28 or (menu and 36 or 46)
+    local x = logo + 14
+
+    Tween(Island, growing and 0.55 or 0.35, { Size = size }, growing and Enum.EasingStyle.Back or Enum.EasingStyle.Quint)
+    Tween(IslandCorner, 0.35, { CornerRadius = UDim.new(0, RADII[new]) })
+    FpsText.Visible = new ~= "notif"
+    Tween(Header, 0.35, { Size = UDim2.new(1, 0, 0, menu and 48 or size.Y.Offset) })
+    Tween(Logo, 0.45, { Size = UDim2.fromOffset(logo, logo) }, Enum.EasingStyle.Back)
+    Tween(Logo, 0.7, { Rotation = menu and 360 or 0 }, Enum.EasingStyle.Back) -- ảnh xoay
+
+    Title.Text = title or "BoLaAnh"
+    SubTitle.Text = desc or "by TuanAnhdz"
+    SubTitle.Visible = not pill
+    SubTitle.Position = UDim2.fromOffset(x, menu and 26 or 30)
+    SubTitle.Size = UDim2.new(1, -x - 8, 0, menu and 16 or 36)
+    Tween(Title, 0.35, { Position = UDim2.fromOffset(x, pill and 8 or 6), Size = UDim2.new(1, -x - 8, 0, 20) })
+
+    Body.Visible = menu
+end
+
+Header.Activated:Connect(function()
+    SetState(state == "menu" and "pill" or "menu")
+end)
+
 local function SendNotification(titleText, descText, timeSec)
-    local NotifFrame = Instance.new("Frame")
-    local NotifIcon = Instance.new("TextLabel")
-    local NotifIconCorner = Instance.new("UICorner")
-    local NotifTitle = Instance.new("TextLabel")
-    local NotifDesc = Instance.new("TextLabel")
-    local NotifUICorner = Instance.new("UICorner")
-
-    NotifFrame.Name = "Notification"
-    NotifFrame.Parent = ScreenGui
-    NotifFrame.BackgroundColor3 = Color3.fromRGB(20, 30, 20)
-    NotifFrame.BorderColor3 = Color3.fromRGB(40, 200, 80)
-    NotifFrame.BorderSizePixel = 1
-    NotifFrame.Position = UDim2.new(1, 10, 0.8, 0)
-    NotifFrame.Size = UDim2.new(0, 280, 0, 70)
-    NotifFrame.ZIndex = 100
-
-    NotifUICorner.CornerRadius = UDim.new(0, 8)
-    NotifUICorner.Parent = NotifFrame
-
-    -- ICON ⭐ NỀN ĐỎ
-    NotifIcon.Name = "NotifIcon"
-    NotifIcon.Parent = NotifFrame
-    NotifIcon.BackgroundColor3 = Color3.fromRGB(220, 35, 35) -- Nền đỏ
-    NotifIcon.Position = UDim2.new(0, 10, 0.5, -20)
-    NotifIcon.Size = UDim2.new(0, 40, 0, 40)
-    NotifIcon.Font = Enum.Font.SourceSansBold
-    NotifIcon.Text = "⭐️" -- Ngôi sao
-    NotifIcon.TextSize = 22
-    NotifIcon.ZIndex = 101
-
-    NotifIconCorner.CornerRadius = UDim.new(0, 8)
-    NotifIconCorner.Parent = NotifIcon
-
-    NotifTitle.Parent = NotifFrame
-    NotifTitle.BackgroundTransparency = 1
-    NotifTitle.Position = UDim2.new(0, 58, 0, 8)
-    NotifTitle.Size = UDim2.new(1, -68, 0, 20)
-    NotifTitle.Font = Enum.Font.SourceSansBold
-    NotifTitle.Text = titleText
-    NotifTitle.TextColor3 = Color3.fromRGB(50, 220, 100)
-    NotifTitle.TextSize = 16
-    NotifTitle.TextXAlignment = Enum.TextXAlignment.Left
-    NotifTitle.ZIndex = 101
-
-    NotifDesc.Parent = NotifFrame
-    NotifDesc.BackgroundTransparency = 1
-    NotifDesc.Position = UDim2.new(0, 58, 0, 28)
-    NotifDesc.Size = UDim2.new(1, -68, 0, 38)
-    NotifDesc.Font = Enum.Font.SourceSans
-    NotifDesc.Text = descText
-    NotifDesc.TextColor3 = Color3.fromRGB(220, 220, 220)
-    NotifDesc.TextSize = 13
-    NotifDesc.TextWrapped = true
-    NotifDesc.TextXAlignment = Enum.TextXAlignment.Left
-    NotifDesc.ZIndex = 101
-
-    NotifFrame:TweenPosition(UDim2.new(1, -290, 0.8, 0), "Out", "Quad", 0.4, true)
-
+    if state == "menu" then return end
+    notifId = notifId + 1
+    local id = notifId
+    SetState("notif", titleText, descText)
     task.delay(timeSec or 4, function()
-        NotifFrame:TweenPosition(UDim2.new(1, 10, 0.8, 0), "In", "Quad", 0.4, true, function()
-            NotifFrame:Destroy()
+        if id == notifId and state == "notif" then SetState("pill") end
+    end)
+end
+
+-- TAB
+-- Hiệu ứng nhấn nút
+local function Press(button)
+    local scale = New("UIScale", { Parent = button })
+    button.InputBegan:Connect(function(input)
+        local kind = input.UserInputType
+        if kind ~= Enum.UserInputType.Touch and kind ~= Enum.UserInputType.MouseButton1 then return end
+        Tween(scale, 0.1, { Scale = 0.94 })
+        local connection
+        connection = input.Changed:Connect(function()
+            if input.UserInputState == Enum.UserInputState.End then
+                connection:Disconnect()
+                Tween(scale, 0.4, { Scale = 1 }, Enum.EasingStyle.Back)
+            end
         end)
     end)
 end
 
-SendNotification("BoLaAnh Loaded!", "cảm ơn bạn đã dùng script này chúc bạn chơi vui vẻ!", 5)
-
--- NÚT BẬT TẮT MENU
-ToggleBtn.Name = "ToggleButton"
-ToggleBtn.Parent = ScreenGui
-ToggleBtn.BackgroundColor3 = Color3.fromRGB(220, 35, 35)
-ToggleBtn.Position = UDim2.new(0.02, 0, 0.2, 0)
-ToggleBtn.Size = UDim2.new(0, 50, 0, 50)
-ToggleBtn.Text = "⭐️"
-ToggleBtn.TextSize = 26
-ToggleBtn.Active = true
-ToggleBtn.Draggable = true
-ToggleBtn.ZIndex = 10
-
-UICornerBtn.CornerRadius = UDim.new(1, 0)
-UICornerBtn.Parent = ToggleBtn
-
-UIStrokeBtn.Thickness = 3
-UIStrokeBtn.Color = Color3.fromRGB(40, 220, 80)
-UIStrokeBtn.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-UIStrokeBtn.Parent = ToggleBtn
-
--- KHUNG MENU CHÍNH (ĐÃ ĐƯỢC PHÓNG TO LÊN 400x320 VÀ CĂN GIỮA)
-MainFrame.Name = "MainFrame"
-MainFrame.Parent = ScreenGui
-MainFrame.BackgroundColor3 = Color3.fromRGB(15, 20, 15)
-MainFrame.BackgroundTransparency = 0.25 
-MainFrame.BorderColor3 = Color3.fromRGB(40, 200, 80)
-MainFrame.BorderSizePixel = 2
-MainFrame.Position = UDim2.new(0.5, -200, 0.5, -160)
-MainFrame.Size = UDim2.new(0, 400, 0, 320)
-MainFrame.Active = true
-MainFrame.Draggable = true
-MainFrame.ZIndex = 1
-
-local UICornerMain = Instance.new("UICorner")
-UICornerMain.CornerRadius = UDim.new(0, 10)
-UICornerMain.Parent = MainFrame
-
-Title.Name = "Title"
-Title.Parent = MainFrame
-Title.BackgroundTransparency = 1
-Title.Position = UDim2.new(0, 15, 0, 8)
-Title.Size = UDim2.new(0, 200, 0, 22)
-Title.Font = Enum.Font.SourceSansBold
-Title.Text = "BoLaAnh"
-Title.TextColor3 = Color3.fromRGB(50, 220, 100)
-Title.TextSize = 20.000
-Title.TextXAlignment = Enum.TextXAlignment.Left
-
-SubTitle.Name = "SubTitle"
-SubTitle.Parent = MainFrame
-SubTitle.BackgroundTransparency = 1
-SubTitle.Position = UDim2.new(0, 15, 0, 28)
-SubTitle.Size = UDim2.new(0, 200, 0, 15)
-SubTitle.Font = Enum.Font.SourceSansItalic
-SubTitle.Text = "by TuanAnhdz"
-SubTitle.TextColor3 = Color3.fromRGB(150, 150, 150)
-SubTitle.TextSize = 13.000
-SubTitle.TextXAlignment = Enum.TextXAlignment.Left
-
-Container.Name = "Container"
-Container.Parent = MainFrame
-Container.BackgroundTransparency = 1
-Container.Position = UDim2.new(0, 8, 0, 50)
-Container.Size = UDim2.new(1, -16, 1, -58)
-Container.CanvasSize = UDim2.new(0, 0, 0, 0)
-Container.AutomaticCanvasSize = Enum.AutomaticSize.Y
-Container.ScrollBarThickness = 4
-Container.ScrollBarImageColor3 = Color3.fromRGB(50, 220, 100)
-
-UIListLayout.Parent = Container
-UIListLayout.SortOrder = Enum.SortOrder.LayoutOrder
-UIListLayout.Padding = UDim.new(0, 6)
-
--- Variables
-local Settings = {
-    WalkOnWater = false,
-    NoFog = false,
-    FixLag = false
-}
-
-ToggleBtn.MouseButton1Click:Connect(function()
-    MainFrame.Visible = not MainFrame.Visible
-end)
-
--- Function Tạo Toggle Button
-local function CreateToggle(name, default, callback)
-    local ItemFrame = Instance.new("Frame")
-    local ItemText = Instance.new("TextLabel")
-    local CheckBox = Instance.new("TextButton")
-    local CheckBoxCorner = Instance.new("UICorner")
-    local CheckBoxStroke = Instance.new("UIStroke")
-    local ItemCorner = Instance.new("UICorner")
-
-    ItemFrame.Name = name .. "_Frame"
-    ItemFrame.Parent = Container
-    ItemFrame.Size = UDim2.new(1, -6, 0, 36)
-    ItemFrame.BackgroundColor3 = Color3.fromRGB(25, 32, 25)
-    ItemFrame.BackgroundTransparency = 0.2 
-
-    ItemCorner.CornerRadius = UDim.new(0, 6)
-    ItemCorner.Parent = ItemFrame
-
-    ItemText.Name = "Label"
-    ItemText.Parent = ItemFrame
-    ItemText.BackgroundTransparency = 1
-    ItemText.Position = UDim2.new(0, 10, 0, 0)
-    ItemText.Size = UDim2.new(1, -45, 1, 0)
-    ItemText.Font = Enum.Font.SourceSansSemibold
-    ItemText.Text = name
-    ItemText.TextColor3 = Color3.fromRGB(240, 240, 240)
-    ItemText.TextSize = 14.000
-    ItemText.TextXAlignment = Enum.TextXAlignment.Left
-
-    CheckBox.Name = "CheckBox"
-    CheckBox.Parent = ItemFrame
-    CheckBox.Position = UDim2.new(1, -28, 0.5, -10)
-    CheckBox.Size = UDim2.new(0, 20, 0, 20)
-    CheckBox.Text = ""
-    CheckBox.AutoButtonColor = false
-
-    CheckBoxCorner.CornerRadius = UDim.new(0, 4)
-    CheckBoxCorner.Parent = CheckBox
-
-    CheckBoxStroke.Thickness = 2
-    CheckBoxStroke.Color = Color3.fromRGB(40, 200, 80)
-    CheckBoxStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-    CheckBoxStroke.Parent = CheckBox
-
-    local state = default
-
-    local function UpdateState()
-        if state then
-            CheckBox.BackgroundColor3 = Color3.fromRGB(40, 200, 80)
-        else
-            CheckBox.BackgroundColor3 = Color3.fromRGB(15, 20, 15)
+-- Các dòng nảy ra lần lượt
+local function AnimateRows(page)
+    local n = 0
+    for _, row in ipairs(page:GetChildren()) do
+        local scale = row:FindFirstChildOfClass("UIScale")
+        if scale then
+            scale.Scale = 0.5
+            task.delay(n * 0.08, function() Tween(scale, 0.45, { Scale = 1 }, Enum.EasingStyle.Back) end)
+            n = n + 1
         end
     end
+end
 
-    UpdateState()
+local TAB_NAMES = { "Thông tin", "Server", "Chính", "Tab 4", "Tab 5", "Tab 6", "Tab 7", "Tab 8", "Đồ họa", "Setting" }
+local TAB_W = 88 -- độ rộng mỗi tab
+local TabBar = New("ScrollingFrame", { Parent = Body, Position = UDim2.fromOffset(10, 0), Size = UDim2.new(1, -20, 0, 34),
+    BackgroundColor3 = DARK, BorderSizePixel = 0, ScrollBarThickness = 0, ScrollingDirection = Enum.ScrollingDirection.X,
+    CanvasSize = UDim2.fromOffset(#TAB_NAMES * TAB_W, 0) })
+Corner(TabBar, 15)
+local Indicator = New("Frame", { Parent = TabBar, Position = UDim2.fromOffset(2, 2), Size = UDim2.fromOffset(TAB_W - 4, 30), BackgroundTransparency = 1 })
+Corner(Indicator, 13)
+RainbowBorder(Indicator, 2)
+local Pages = {}
+local TabButtons, currentTab = {}, 1
+local MUTED = Color3.fromRGB(150, 160, 150)
 
-    local function ToggleState()
-        state = not state
-        UpdateState()
-        callback(state)
+local function SelectTab(index)
+    Tween(Indicator, 0.45, { Position = UDim2.fromOffset((index - 1) * TAB_W + 2, 2) }, Enum.EasingStyle.Back)
+    local view = TabBar.AbsoluteSize.X
+    local scroll = math.clamp((index - 0.5) * TAB_W - view / 2, 0, math.max(0, #TAB_NAMES * TAB_W - view))
+    Tween(TabBar, 0.35, { CanvasPosition = Vector2.new(scroll, 0) })
+    for i, page in ipairs(Pages) do page.Visible = i == index end
+    currentTab = index
+    for i, tab in ipairs(TabButtons) do Tween(tab, 0.25, { TextColor3 = i == index and WHITE or MUTED }) end
+end
+
+for i, name in ipairs(TAB_NAMES) do
+    local button = New("TextButton", { Parent = TabBar, Position = UDim2.fromOffset((i - 1) * TAB_W, 0), Size = UDim2.fromOffset(TAB_W, 34),
+        BackgroundTransparency = 1, Text = name, Font = Enum.Font.SourceSansBold, TextSize = 14, TextColor3 = WHITE, ZIndex = 2 })
+    local page = New("ScrollingFrame", { Parent = Body, Position = UDim2.fromOffset(10, 40), Size = UDim2.new(1, -20, 1, -46),
+        BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 3, CanvasSize = UDim2.new(),
+        AutomaticCanvasSize = Enum.AutomaticSize.Y, Visible = i == 1 })
+    New("UIListLayout", { Parent = page, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder })
+    New("UIPadding", { Parent = page, PaddingLeft = UDim.new(0, 2), PaddingTop = UDim.new(0, 2), PaddingBottom = UDim.new(0, 2) })
+    Pages[i] = page
+    TabButtons[i] = button
+    button.TextColor3 = i == 1 and WHITE or MUTED
+    button.TextStrokeTransparency = 0.3
+    button.Activated:Connect(function() SelectTab(i) end)
+end
+
+Body:GetPropertyChangedSignal("Visible"):Connect(function()
+    if Body.Visible then AnimateRows(Pages[currentTab]) end
+end)
+
+local function CreateRow(page, name)
+    local row = New("TextButton", { Parent = page, Size = UDim2.new(1, -6, 0, 36), BackgroundColor3 = DARK, Text = "", AutoButtonColor = false })
+    Corner(row, 12)
+    Press(row)
+    RainbowBorder(row, 1.5)
+    local label = Text({ Parent = row, Position = UDim2.fromOffset(12, 0), Size = UDim2.new(1, -64, 1, 0), Text = name })
+    return row, label
+end
+
+local function CreateToggle(page, name, default, callback)
+    local row = CreateRow(page, name)
+    local track = New("Frame", { Parent = row, Position = UDim2.new(1, -52, 0.5, -11), Size = UDim2.fromOffset(42, 22) })
+    Corner(track, 11)
+    local glow = AddRainbow(track)
+    local knob = New("Frame", { Parent = track, Size = UDim2.fromOffset(18, 18), BackgroundColor3 = WHITE })
+    Corner(knob, 9)
+    local on = default
+    local function Update()
+        glow.Enabled = on
+        Tween(track, 0.25, { BackgroundColor3 = on and Color3.new(1, 1, 1) or Color3.fromRGB(70, 75, 70) })
+        Tween(knob, 0.35, { Position = UDim2.fromOffset(on and 22 or 2, 2) }, Enum.EasingStyle.Back)
     end
+    Update()
+    row.Activated:Connect(function()
+        on = not on
+        Update()
+        callback(on)
+    end)
+end
 
-    CheckBox.MouseButton1Click:Connect(ToggleState)
-    
-    local ClickArea = Instance.new("TextButton")
-    ClickArea.Parent = ItemFrame
-    ClickArea.Size = UDim2.new(1, -35, 1, 0)
-    ClickArea.BackgroundTransparency = 1
-    ClickArea.Text = ""
-    ClickArea.MouseButton1Click:Connect(ToggleState)
+local function CreateButton(page, name, callback)
+    local row, label = CreateRow(page, name)
+    row.Activated:Connect(function()
+        local ok, result = pcall(callback)
+        label.Text = ok and (result or name) or "Không thực hiện được"
+        task.delay(1.5, function() label.Text = name end)
+    end)
 end
 
 -- FIX LAG LOGIC (Tối ưu tăng FPS cho Blox Fruits, giữ hiệu ứng đơn giản & mượt mà)
@@ -536,35 +517,112 @@ local function SetFixLag(enabled)
 end
 
 -- Chức năng
-CreateToggle("Walk On Water", false, function(val) Settings.WalkOnWater = val end)
-CreateToggle("No Fog", false, function(val) Settings.NoFog = val end)
-CreateToggle("Fix Lag", false, function(val) SetFixLag(val) end)
+-- Tab Chính
+CreateToggle(Pages[3], "Walk On Water", false, function(val) Settings.WalkOnWater = val end)
+
+-- Tab Đồ họa
+CreateToggle(Pages[9], "No Fog", false, function(val) Settings.NoFog = val end)
+CreateToggle(Pages[9], "Fix Lag", false, function(val) SetFixLag(val) end)
+
+local brightConnection, oldLight
+CreateToggle(Pages[9], "Full Bright", false, function(val)
+    if val then
+        oldLight = { Lighting.Ambient, Lighting.OutdoorAmbient, Lighting.Brightness }
+        brightConnection = RunService.RenderStepped:Connect(function()
+            Lighting.Ambient = Color3.new(1, 1, 1)
+            Lighting.OutdoorAmbient = Color3.new(1, 1, 1)
+            Lighting.Brightness = 2
+        end)
+    elseif brightConnection then
+        brightConnection:Disconnect()
+        Lighting.Ambient, Lighting.OutdoorAmbient, Lighting.Brightness = oldLight[1], oldLight[2], oldLight[3]
+    end
+end)
+
+-- Tab Server
+CreateButton(Pages[2], "Vào lại server", function()
+    game:GetService("TeleportService"):TeleportToPlaceInstance(game.PlaceId, game.JobId, game.Players.LocalPlayer)
+    return "Đang vào lại..."
+end)
+CreateButton(Pages[2], "Sao chép Job ID", function()
+    setclipboard(game.JobId)
+    return "Đã sao chép ✓"
+end)
+
+-- Tab Thông tin
+local _, fpsLabel = CreateRow(Pages[1], "FPS: ...")
+local _, timeLabel = CreateRow(Pages[1], "Đã chạy: 00:00")
+CreateRow(Pages[1], "Tác giả: TuanAnhdz")
+
+local frames, started = 0, os.clock()
+RunService.RenderStepped:Connect(function() frames = frames + 1 end)
+task.spawn(function()
+    while task.wait(1) do
+        local seconds = math.floor(os.clock() - started)
+        fpsLabel.Text = "FPS: " .. frames
+        FpsText.Text = frames .. " FPS"
+        timeLabel.Text = string.format("Đã chạy: %02d:%02d", math.floor(seconds / 60), seconds % 60)
+        frames = 0
+    end
+end)
+
+SendNotification("BoLaAnh Loaded!", "cảm ơn bạn đã dùng script này chúc bạn chơi vui vẻ!", 5)
 
 -- Walk On Water
+local PLATFORM_THICK = 4
+local WATER_TOP = -2.5 -- độ cao mặt sàn: số càng nhỏ thì đứng càng thấp
+for _, old in ipairs(workspace:GetChildren()) do
+    if old.Name == "ZetkitWaterPart" then old:Destroy() end
+end
+
 local WaterPlatform = Instance.new("Part")
 WaterPlatform.Name = "ZetkitWaterPart"
-WaterPlatform.Size = Vector3.new(1000, 1, 1000)
+WaterPlatform.Size = Vector3.new(1000, PLATFORM_THICK, 1000)
 WaterPlatform.Transparency = 1
 WaterPlatform.Anchored = true
 WaterPlatform.CanCollide = false
+WaterPlatform.CanTouch = false
+WaterPlatform.CanQuery = false
 WaterPlatform.Parent = workspace
 
-task.spawn(function()
-    while task.wait() do
-        pcall(function()
-            local plr = game.Players.LocalPlayer
-            if plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") then
-                local rootPos = plr.Character.HumanoidRootPart.Position
-                WaterPlatform.Position = Vector3.new(rootPos.X, -0.5, rootPos.Z)
-                WaterPlatform.CanCollide = Settings.WalkOnWater
-            end
-        end)
+local waterConnection
+waterConnection = RunService.Stepped:Connect(function()
+    if not WaterPlatform.Parent then waterConnection:Disconnect() return end
+
+    local char = game.Players.LocalPlayer.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    -- tắt sàn khi đang ngồi thuyền để thuyền không bị đội lên
+    local active = Settings.WalkOnWater and root ~= nil and hum ~= nil and hum.Health > 0 and hum.SeatPart == nil
+        and root.Position.Y > -20 -- đang ở sâu thì tắt sàn để không bị kẹt bên dưới
+    WaterPlatform.CanCollide = active
+    WaterPlatform.CanQuery = active
+    if not active then return end
+
+    local top = WATER_TOP
+    local pos = root.Position
+    local platform = WaterPlatform.Position
+    local y = top - PLATFORM_THICK / 2
+    -- sàn đứng yên, chỉ dời khi bạn đi xa để đỡ bị giật
+    if math.abs(pos.X - platform.X) > 200 or math.abs(pos.Z - platform.Z) > 200 or platform.Y ~= y then
+        WaterPlatform.Position = Vector3.new(pos.X, y, pos.Z)
+    end
+
+    -- bình thường để vật lý tự xử lý như trên đất, chỉ kéo lên khi đã lọt xuống dưới mặt sàn
+    local height = hum.RigType == Enum.HumanoidRigType.R6 and 3 or hum.HipHeight + root.Size.Y / 2
+    local standY = top + height
+    if pos.Y < top + 1.5 then
+        root.CFrame = root.CFrame + Vector3.new(0, standY + 0.5 - pos.Y, 0)
+        local v = root.AssemblyLinearVelocity
+        root.AssemblyLinearVelocity = Vector3.new(v.X, math.max(v.Y, 0), v.Z)
     end
 end)
 
 -- XÓA SƯƠNG MÙ
-RunService.RenderStepped:Connect(function()
-    if Settings.NoFog then
+local lastFog = 0
+RunService.Heartbeat:Connect(function()
+    if Settings.NoFog and os.clock() - lastFog > 0.5 then
+        lastFog = os.clock()
         pcall(function()
             Lighting.FogEnd = 9e9
             Lighting.FogStart = 9e9
